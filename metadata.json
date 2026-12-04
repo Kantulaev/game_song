@@ -1,0 +1,6 @@
+{
+  "name": "Holiday Beat & Karaoke",
+  "description": "Interactive holiday beat-maker and karaoke grid with customizable BPM, multiple sound kits, and playful burst explosion animations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
