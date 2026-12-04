@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Holiday Beat &amp; Karaoke</title>
+    <title>Holiday Beat & Karaoke</title>
     <meta
       name="description"
       content="Interactive holiday beat-maker and karaoke grid with customizable BPM, multiple sound kits, and playful burst explosion animations."
@@ -674,7 +674,7 @@
               type="range"
               min="40"
               max="200"
-              value="120"
+              value="186"
               aria-label="Tempo slider from 40 to 200 BPM"
             />
           </div>
@@ -685,15 +685,23 @@
               type="number"
               min="40"
               max="200"
-              value="120"
+              value="186"
               aria-label="Numerical BPM value"
             />
             <span class="bpm-unit">BPM</span>
           </div>
         </div>
 
-        <!-- Sound Kit & Explosion Selectors -->
+        <!-- Sound Source Selector -->
         <div class="control-section">
+          <div class="select-group">
+            <label class="control-label" for="sourceSelect">Source</label>
+            <select id="sourceSelect" class="custom-select" aria-label="Choose audio source">
+              <option value="music" selected>Background Music</option>
+              <option value="synth">Synth Sounds</option>
+            </select>
+          </div>
+
           <div class="select-group">
             <label class="control-label" for="soundSelect">Sound Kit</label>
             <select id="soundSelect" class="custom-select" aria-label="Choose sound kit">
@@ -748,11 +756,12 @@
       /**
        * Holiday Beat-Maker & Karaoke Application
        * Features:
+       * - Background Music playback synced with BPM
+       * - Synth sounds fallback
        * - 8 editable cards with Christmas styling
-       * - Precise metronome interval (60,000 / BPM ms) with clean setInterval/clearInterval
+       * - Precise metronome interval
        * - Web Audio API synthesizer featuring 5 distinct sound kits
-       * - High-performance Canvas particle explosion engine with 5 distinct burst styles
-       * - Keyboard shortcuts & responsive design
+       * - High-performance Canvas particle explosion engine
        */
       (() => {
         // Default words for the 8 cards
@@ -769,8 +778,14 @@
 
         const MIN_BPM = 40;
         const MAX_BPM = 200;
-        const DEFAULT_BPM = 120;
-
+        const DEFAULT_BPM = 186;
+        
+        // --- CONFIGURATION FOR MUSIC ---
+        // Replace this URL with your actual music file path or online link
+        // Note: For local files, ensure you are running via a server (not just opening index.html directly) due to CORS/Audio restrictions in some browsers.
+        const MUSIC_URL = '/Music.mp3'; 
+        const BASE_TRACK_BPM = 93; // The original tempo of your track
+        
         // Application State
         let bpm = DEFAULT_BPM;
         let isRunning = false;
@@ -779,6 +794,7 @@
         let manualTimeoutId = null;
         let activeSoundKit = 'bells';
         let activeBurstStyle = 'confetti';
+        let activeSource = 'music'; // 'music' or 'synth'
 
         // DOM Elements
         const beatGridEl = document.getElementById('beatGrid');
@@ -787,6 +803,7 @@
         const startStopBtnEl = document.getElementById('startStopBtn');
         const resetWordsBtnEl = document.getElementById('resetWordsBtn');
         const soundSelectEl = document.getElementById('soundSelect');
+        const sourceSelectEl = document.getElementById('sourceSelect');
         const burstSelectEl = document.getElementById('burstSelect');
         const beatStatusTextEl = document.getElementById('beatStatusText');
         const canvas = document.getElementById('fxCanvas');
@@ -992,9 +1009,10 @@
         }
 
         // ==========================================================================
-        // Synthesized Audio System (Web Audio API)
+        // Audio System (Web Audio API + Media Element for Music)
         // ==========================================================================
         let audioCtx = null;
+        let musicElement = null; // HTML5 Audio element for background track
 
         function getAudioContext() {
           const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -1008,7 +1026,40 @@
           return audioCtx;
         }
 
+        function initMusicPlayer() {
+          if (musicElement) return;
+          
+          // Create an invisible audio element
+          musicElement = new Audio();
+          musicElement.src = MUSIC_URL;
+          musicElement.loop = true;
+          musicElement.preload = "auto";
+          
+          // Handle loading errors gracefully
+          musicElement.onerror = () => {
+             console.warn("Failed to load music. Switching to Synth mode.");
+             if(activeSource === 'music') {
+                 sourceSelectEl.value = 'synth';
+                 activeSource = 'synth';
+             }
+          };
+        }
+
+        function updateMusicPlaybackRate() {
+          if (!musicElement || activeSource !== 'music') return;
+          // Keep original song speed/duration fixed at 1x (93 BPM)
+          musicElement.playbackRate = 1;
+        }
+
         function playSound(beatIndex, isAccent) {
+          if (activeSource === 'music') {
+            // In music mode, we don't play synth sounds unless specifically triggered manually?
+            // Usually, for karaoke/metronome feel, we might still want clicks. 
+            // But per request "sounds off", let's assume silence for beats if music is playing,
+            // OR keep soft ticks. Let's disable synth here if music is primary source.
+            return; 
+          }
+
           if (activeSoundKit === 'mute') return;
 
           const ctx = getAudioContext();
@@ -1019,7 +1070,6 @@
 
           switch (activeSoundKit) {
             case 'bells': {
-              // Multi-harmonic bell with golden resonance
               const baseFreq = isDownbeat ? 880 : (beatIndex % 2 === 0 ? 659.25 : 523.25);
               const harmonics = [1, 2.76, 5.4];
               harmonics.forEach((mult, i) => {
@@ -1039,12 +1089,10 @@
             }
 
             case 'cartoon': {
-              // Cute Toy Pop / Boing Pitch sweep
               const osc = ctx.createOscillator();
               const gain = ctx.createGain();
               osc.type = 'sine';
               if (isDownbeat) {
-                // Cartoon spring boing
                 osc.frequency.setValueAtTime(220, now);
                 osc.frequency.exponentialRampToValueAtTime(780, now + 0.1);
                 osc.frequency.exponentialRampToValueAtTime(420, now + 0.2);
@@ -1055,7 +1103,6 @@
                 osc.start(now);
                 osc.stop(now + 0.23);
               } else {
-                // High bubble pop
                 osc.frequency.setValueAtTime(400 + (beatIndex * 60), now);
                 osc.frequency.exponentialRampToValueAtTime(950 + (beatIndex * 60), now + 0.07);
                 gain.gain.setValueAtTime(0.24, now);
@@ -1069,7 +1116,6 @@
             }
 
             case 'arcade': {
-              // 8-Bit Retro Chimes & Blips (Square wave)
               const osc = ctx.createOscillator();
               const gain = ctx.createGain();
               osc.type = 'square';
@@ -1089,9 +1135,7 @@
             }
 
             case 'drumkit': {
-              // 808 Kick & Snare
               if (isDownbeat) {
-                // Punchy 808 Kick
                 const osc = ctx.createOscillator();
                 const gain = ctx.createGain();
                 osc.type = 'sine';
@@ -1104,7 +1148,6 @@
                 osc.start(now);
                 osc.stop(now + 0.24);
               } else {
-                // Snappy Snare noise burst
                 const bufferSize = ctx.sampleRate * 0.1;
                 const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
                 const data = buffer.getChannelData(0);
@@ -1130,7 +1173,6 @@
 
             case 'woodblock':
             default: {
-              // Crisp resonant click
               const osc = ctx.createOscillator();
               const gain = ctx.createGain();
               osc.type = 'sine';
@@ -1183,7 +1225,6 @@
             wordEl.setAttribute('aria-label', `Lyrics for Beat ${index + 1}`);
             wordEl.textContent = word;
 
-            // Prevent line-break on Enter, blur instead
             wordEl.addEventListener('keydown', (e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
@@ -1191,7 +1232,6 @@
               }
             });
 
-            // Prevent card-level burst click when editing text
             wordEl.addEventListener('click', (e) => {
               e.stopPropagation();
               triggerManualHighlight(index);
@@ -1206,7 +1246,6 @@
             card.appendChild(wordWrap);
             card.appendChild(bottomBar);
 
-            // Manual card click
             card.addEventListener('click', () => {
               triggerManualHighlight(index);
             });
@@ -1231,11 +1270,16 @@
 
           currentBeatIndex = index;
           setActiveCard(index);
-          playSound(index, true);
+          
+          // Only play synth sound if source is NOT music, or if we want dual feedback.
+          // Per request "turn off whale sounds", likely implies turn off synth when music plays.
+          if (activeSource === 'synth') {
+             playSound(index, true);
+          }
+          
           triggerBurst(cardElements[index]);
           beatStatusTextEl.textContent = `Beat ${index + 1} of 8`;
 
-          // If metronome isn't playing, automatically fade out manual highlight
           if (!isRunning) {
             manualTimeoutId = setTimeout(() => {
               if (!isRunning) {
@@ -1250,7 +1294,11 @@
         function tick() {
           currentBeatIndex = (currentBeatIndex + 1) % cardElements.length;
           setActiveCard(currentBeatIndex);
-          playSound(currentBeatIndex, false);
+          
+          if (activeSource === 'synth') {
+             playSound(currentBeatIndex, false);
+          }
+          
           triggerBurst(cardElements[currentBeatIndex]);
           beatStatusTextEl.textContent = `Playing · Beat ${currentBeatIndex + 1} of 8`;
         }
@@ -1266,6 +1314,18 @@
           isRunning = true;
           startStopBtnEl.textContent = 'Stop';
           startStopBtnEl.classList.add('is-running');
+
+          // Start Audio Context/Music
+          if (activeSource === 'music') {
+            initMusicPlayer();
+            if (musicElement) {
+               try {
+                 musicElement.play().catch(e => console.error("Play failed:", e));
+               } catch(e) {}
+            }
+          } else {
+            getAudioContext(); // Ensure context is resumed
+          }
 
           const intervalMs = 60000 / bpm;
           tick();
@@ -1285,6 +1345,11 @@
           currentBeatIndex = -1;
           setActiveCard(-1);
 
+          // Pause Music
+          if (musicElement && activeSource === 'music') {
+            musicElement.pause();
+          }
+
           startStopBtnEl.textContent = 'Start';
           startStopBtnEl.classList.remove('is-running');
           beatStatusTextEl.textContent = 'Stopped';
@@ -1298,6 +1363,9 @@
           bpm = clamped;
           bpmSliderEl.value = String(clamped);
           bpmInputEl.value = String(clamped);
+
+          // Update music speed immediately
+          updateMusicPlaybackRate();
 
           if (isRunning) {
             stopTimerOnly();
@@ -1337,17 +1405,31 @@
           }
         });
 
+        sourceSelectEl.addEventListener('change', (e) => {
+          activeSource = e.target.value;
+          if (activeSource === 'music') {
+            initMusicPlayer();
+            // Disable synth selection visually or logically? 
+            // We'll just ignore synth calls in logic now.
+          } else {
+            // If switching to synth while running, restart to apply changes cleanly
+            if(isRunning) {
+               stopMetronome();
+               startMetronome();
+            }
+          }
+        });
+
         soundSelectEl.addEventListener('change', (e) => {
           activeSoundKit = e.target.value;
-          // Play a small preview chime
-          if (activeSoundKit !== 'mute') {
+          // Preview only if using synth source
+          if (activeSource === 'synth' && activeSoundKit !== 'mute') {
             playSound(0, true);
           }
         });
 
         burstSelectEl.addEventListener('change', (e) => {
           activeBurstStyle = e.target.value;
-          // Show a preview burst on the first card
           if (cardElements[0]) {
             triggerBurst(cardElements[0]);
           }
@@ -1383,3 +1465,4 @@
     </script>
   </body>
 </html>
+```
